@@ -46,3 +46,24 @@ DSDT + 33 SSDTs and the decoded WMI BMOF:
   frame; Howdy end-to-end match ~0.8 s.
 - polkit 127 runs `polkit-agent-helper-1` setuid, but for an unconfined user it
   stays in `unconfined_t`, so Howdy needs no SELinux policy changes.
+
+## GPU power and clock limits (kernel 7.3.4, BIOS UACN26WW, 2026-12-01)
+
+- **hwmon `power1_input` exists on two devices; they measure different things.**
+  `BAT0` `power1_input` is battery charge/discharge power (~18 W while charging
+  at 63% on AC), not CPU power. `amdgpu` `power1_input` (label `PPT`) is the
+  whole APU package (CPU + GPU + SoC), not the GPU alone. Look up hwmon devices
+  by `name`, never by `hwmonN` number.
+- **Under full GPU load the iGPU is clock-limited, not power-limited.** During
+  `llama-server` inference: `gpu_busy_percent` 98%, sclk 2894 MHz of 2900 MHz
+  max, PPT plateau ~105 W, edge temp ~65 °C.
+- `pp_od_clk_voltage` exists, but `OD_RANGE` caps `SCLK` at 600–2900 MHz (= the
+  stock maximum), so overdrive offers no headroom above stock.
+  `ppfeaturemask=0xfff7bfff`.
+- Memory clock was already at its top state (`pp_dpm_mclk` 1000 MHz); `fclk`
+  was at 1850 of 2000 MHz.
+- In platform profile `performance` (both `amd-pmf` and `lenovo-wmi-gamezone`)
+  PPT reaches ~105 W, though the `lenovo-wmi-other` attributes read SPL 55 /
+  sPPT 70 / fPPT 81 W. So `performance` probably uses EC-internal limits and the
+  attributes apply only in `custom` (unverified). Raising them, or using
+  `max-power`, should only matter for combined CPU + GPU loads.
